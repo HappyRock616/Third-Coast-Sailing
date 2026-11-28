@@ -135,6 +135,20 @@ object RoutePlan {
         if (p != pinNext) { pinNext = p; saveLink() }
     }
 
+    /**
+     * "Next mark" from a Garmin watch: skip the pin being sailed to and steer for the one after it. `from` is the next
+     * pin the watch was showing, so a late duplicate of the same request can't skip twice.
+     */
+    fun skipNext(from: Int) {
+        if (from != pinNext || pinNext >= pins.size) return
+        val skipped = pins[pinNext]
+        pinNext++
+        val nav = navPoints(null)
+        navNext = if (result == null) pinNext
+        else nav.indexOfFirst { distNm(it, skipped) < 0.01 }.let { if (it >= 0) maxOf(navNext, it + 1) else navNext }
+        saveLink()
+    }
+
     private fun cancelCalc() { calcCancel.set(true); calcJob?.cancel(); calcJob = null }
 
     /**

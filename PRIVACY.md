@@ -1,6 +1,6 @@
 # Privacy Policy: Third Coast Sailing
 
-**Effective date:** November 19, 2026
+**Effective date:** November 23, 2026
 
 Third Coast Sailing is a free, open-source Android app for sailing the Great Lakes and the US coast. This policy explains what the app does with your data. In short: **it collects nothing, sends nothing about you to the developer, and keeps your data on your phone.**
 
@@ -17,6 +17,10 @@ Your location is used only on your phone. It is never sent to the developer or t
 ## Sensors
 
 The app reads the phone's barometer for the barograph, and its motion sensors for the star finder and for pointing the phone at your anchor. These readings stay on your phone.
+
+## Garmin watch (optional)
+
+If you use the Third Coast Sailing watch app, the app sends the watch what its screens show: forecast wind and waves, depth, your route, the anchor position and the MOB position. It goes through the watch's phone app (Gadgetbridge or Garmin Connect) on your phone, and the watch app's requests reach the app through a small server that only accepts connections from the phone itself (127.0.0.1). To tell Gadgetbridge which watch to send to, the app asks for Android's "Nearby devices" permission and reads the list of your phone's paired Bluetooth devices; it keeps only your watch's Bluetooth address and name, on your phone. Nothing is sent to the developer or to any server. You can forget the paired watch from the watch box in the menu.
 
 ## Data stored on your phone
 

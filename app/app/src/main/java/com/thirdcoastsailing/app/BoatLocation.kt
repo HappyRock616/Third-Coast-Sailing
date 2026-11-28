@@ -22,10 +22,13 @@ const val FRESH_FIX_MS = 15_000L
 /**
  * Boat fix as the app uses it. `time` is the fix's GPS time (UTC ms); `elapsedMs` is when the phone got it on its
  * monotonic clock (SystemClock.elapsedRealtime), 0 when unknown. The age comes from `elapsedMs` because the phone's
- * wall clock and GPS time can differ.
+ * wall clock and GPS time can differ. `cogDeg` is the course the chart uses (BoatLocation keeps the last good one when
+ * nearly stopped); `bearingDeg` is this fix's own GPS bearing, and the two accuracies are what the phone reports, when
+ * it does (the gauge uses them to blank speed and course it can't trust: GaugeFilter).
  */
 data class BoatFix(val lat: Double, val lon: Double, val cogDeg: Float?, val sogKn: Float?, val time: Long,
-                   val elapsedMs: Long = 0L) {
+                   val elapsedMs: Long = 0L, val speedAccKn: Float? = null, val bearingDeg: Float? = null,
+                   val bearingAccDeg: Float? = null) {
     /** How old the fix is (ms). */
     fun ageMs(): Long =
         if (elapsedMs > 0L) SystemClock.elapsedRealtime() - elapsedMs else System.currentTimeMillis() - time
@@ -37,7 +40,10 @@ data class BoatFix(val lat: Double, val lon: Double, val cogDeg: Float?, val sog
 /** This Android location as a [BoatFix] (speed in knots; `cog` passed in because callers treat it differently). */
 fun Location.toBoatFix(cog: Float? = null): BoatFix =
     BoatFix(latitude, longitude, cog, if (hasSpeed()) (speed * MS_TO_KN).toFloat() else null, time,
-        elapsedRealtimeNanos / 1_000_000L)
+        elapsedRealtimeNanos / 1_000_000L,
+        speedAccKn = if (hasSpeedAccuracy()) (speedAccuracyMetersPerSecond * MS_TO_KN).toFloat() else null,
+        bearingDeg = if (hasBearing()) bearing else null,
+        bearingAccDeg = if (hasBearingAccuracy()) bearingAccuracyDegrees else null)
 
 /**
  * GPS through Android's own LocationManager (no Google Play Services fused location),

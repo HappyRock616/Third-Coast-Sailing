@@ -43,6 +43,7 @@ data class CelestialState(
     val settings: WorkbookSettings = WorkbookSettings(),
     val sights: List<WorkbookSight> = emptyList(),
     val manualDr: LatLon? = null,
+    val drAnchor: LatLon? = null,                   // GPS position when the DR was set: the DR moves with the boat from there
     val nextId: Long = 1,
     val saved: List<SavedFix> = emptyList(),        // earlier fixes this trip, oldest first, each with its workbook
 )
@@ -174,6 +175,7 @@ class CelestialStore(context: Context) {
             put("tc", s.settings.temperatureC)
             put("mb", s.settings.pressureMb)
             s.manualDr?.let { put("dr", JSONArray().put(it.lat).put(it.lon)) }
+            s.drAnchor?.let { put("dra", JSONArray().put(it.lat).put(it.lon)) }
             put("nextId", s.nextId)
             put("sights", sightsJson(s.sights))
             put("saved", JSONArray().apply {
@@ -203,10 +205,13 @@ class CelestialStore(context: Context) {
         fun sightsJson(list: List<WorkbookSight>) = JSONArray().apply {
             for (w in list) put(JSONObject().apply {
                 put("id", w.id); put("bid", w.body.id); put("body", w.body.name); put("limb", w.limb.name); put("cond", w.condition.name)
+                if (w.checked) put("chk", true)
                 put("shots", JSONArray().apply {
                     for (sh in w.shots) put(JSONArray().put(sh.timeMs)
                         .put(if (sh.hsDeg.isFinite()) sh.hsDeg else JSONObject.NULL)     // JSON can't hold NaN
-                        .put(sh.dr.lat).put(sh.dr.lon).put(sh.gps))
+                        .put(sh.dr.lat).put(sh.dr.lon).put(sh.gps)
+                        .put(sh.bearingDeg?.takeIf { it.isFinite() } ?: JSONObject.NULL)
+                        .put(sh.truth?.lat ?: JSONObject.NULL).put(sh.truth?.lon ?: JSONObject.NULL))
                 })
                 put("entries", JSONObject().apply { for ((f, v) in w.entries) if (v.isFinite()) put(f.name, v) })
             })
@@ -223,14 +228,17 @@ class CelestialStore(context: Context) {
                 val shots = (0 until sh.length()).mapNotNull { j ->
                     runCatching {
                         val a = sh.getJSONArray(j)
-                        Shot(a.getLong(0), if (a.isNull(1)) Double.NaN else a.getDouble(1), LatLon(a.getDouble(2), a.getDouble(3)), a.optBoolean(4, true))
+                        val brg = if (a.length() > 5 && !a.isNull(5)) a.getDouble(5) else null
+                        val truth = if (a.length() > 7 && !a.isNull(6) && !a.isNull(7)) LatLon(a.getDouble(6), a.getDouble(7)) else null
+                        Shot(a.getLong(0), if (a.isNull(1)) Double.NaN else a.getDouble(1), LatLon(a.getDouble(2), a.getDouble(3)), a.optBoolean(4, true),
+                            brg, truth)
                     }.getOrNull()
                 }
                 val eo = so.optJSONObject("entries")
                 val entries = mutableMapOf<Field, Double>()
                 if (eo != null) for (k in eo.keys()) runCatching { entries[Field.valueOf(k)] = eo.getDouble(k) }
                 WorkbookSight(so.getLong("id"), body, runCatching { Limb.valueOf(so.optString("limb")) }.getOrDefault(Limb.CENTER), shots, entries,
-                    runCatching { SightCondition.valueOf(so.optString("cond")) }.getOrDefault(SightCondition.MODERATE))
+                    runCatching { SightCondition.valueOf(so.optString("cond")) }.getOrDefault(SightCondition.MODERATE), so.optBoolean("chk", false))
             }.onFailure { android.util.Log.w("Celestial", "skipped a saved sight: $it") }.getOrNull()
         }
 
@@ -252,7 +260,8 @@ class CelestialStore(context: Context) {
                 }.onFailure { android.util.Log.w("Celestial", "skipped a saved fix: $it") }.getOrNull()
             }
             val maxId = (sights + saved.flatMap { it.sights }).maxOfOrNull { it.id } ?: 0
-            return CelestialState(set, sights, dr, maxOf(o.optLong("nextId", maxId + 1), maxId + 1), saved)
+            val dra = runCatching { o.optJSONArray("dra")?.let { LatLon(it.getDouble(0), it.getDouble(1)) } }.getOrNull()
+            return CelestialState(set, sights, dr, dra, maxOf(o.optLong("nextId", maxId + 1), maxId + 1), saved)
         }
     }
 }

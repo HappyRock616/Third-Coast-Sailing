@@ -1,9 +1,11 @@
 package com.thirdcoastsailing.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -47,7 +50,7 @@ import com.thirdcoastsailing.app.ui.theme.SignalOrange
  */
 
 /** The menu's icons, each drawn on a 24 x 24 grid. */
-enum class MenuIcon { TRACK, WIND, GUST, BARBS, WAVES, CURRENT, NIGHT, GAUGE, OFFLINE, BOAT, SEXTANT, CHARTS, INFO, ANCHOR, BARO }
+enum class MenuIcon { TRACK, WIND, GUST, BARBS, WAVES, CURRENT, NIGHT, GAUGE, OFFLINE, BOAT, SEXTANT, CHARTS, INFO, ANCHOR, BARO, WATCH }
 
 // Wind color stops (knots), the same scale as the map field and the buoy fill
 private val KEY_WIND = listOf(0 to Color(0xFF3B6FB6), 8 to Color(0xFF3DBE6B), 14 to Color(0xFFF2D028),
@@ -169,6 +172,13 @@ private fun DrawScope.drawMenuIcon(icon: MenuIcon) {
             drawCircle(Foam, 1.5f * k, o(12f, 7f))
             drawLine(Foam, o(12f, 11f), o(12f, 18f), w, StrokeCap.Round)
         }
+        MenuIcon.WATCH -> {                                    // round watch face with straps and an orange hand
+            drawRoundRect(Foam, o(8f, 1f), Size(8f * k, 5f * k), androidx.compose.ui.geometry.CornerRadius(1.5f * k), style = line)
+            drawRoundRect(Foam, o(8f, 18f), Size(8f * k, 5f * k), androidx.compose.ui.geometry.CornerRadius(1.5f * k), style = line)
+            drawCircle(Navy, 7.5f * k, o(12f, 12f))
+            drawCircle(Foam, 7.5f * k, o(12f, 12f), style = line)
+            drawLine(SignalOrange, o(12f, 12f), o(15f, 8.5f), w, StrokeCap.Round)
+        }
     }
 }
 
@@ -187,13 +197,20 @@ fun IconSwitchRow(icon: MenuIcon, label: String, value: Boolean, onChange: (Bool
     }
 }
 
-/** Large bordered button to a screen behind the menu: icon, word, optional short value (e.g. the boat), ›. */
+/**
+ * Large bordered button to a screen behind the menu: icon, word, optional short value (e.g. the boat), ›.
+ * The Watch box uses it too, so every box in the menu is the same height: there a tap may do nothing (enabled =
+ * false hides the › but keeps its space), the value can be orange, and the border is thicker while it searches.
+ * scrollValue: the value takes the free width and a sentence too long for it scrolls sideways (the box never grows).
+ */
 @Composable
-fun MenuButton(icon: MenuIcon, label: String, value: String? = null, onClick: () -> Unit) {
+fun MenuButton(icon: MenuIcon, label: String, value: String? = null, valueColor: Color = Mist, enabled: Boolean = true,
+               borderWidth: androidx.compose.ui.unit.Dp = 1.5.dp, scrollValue: Boolean = false, onClick: () -> Unit) {
+    if (scrollValue) { ScrollValueButton(icon, label, value, valueColor, enabled, borderWidth, onClick); return }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
-            .border(1.5.dp, SignalOrange, RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+            .border(borderWidth, SignalOrange, RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
         MenuIconView(icon, Modifier.size(28.dp))
@@ -202,8 +219,32 @@ fun MenuButton(icon: MenuIcon, label: String, value: String? = null, onClick: ()
         Text(label, color = Foam, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 12.dp).weight(1f))
-        if (value != null) Text(value, color = Mist, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(end = 8.dp))
-        Text("›", color = SignalOrange, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        if (value != null) Text(value, color = valueColor, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(end = 8.dp))
+        Text("›", color = SignalOrange, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.alpha(if (enabled) 1f else 0f))
+    }
+}
+
+/** MenuButton with a scrolling value: same frame, icon, fonts and padding, so the same height as the others. */
+@Composable
+private fun ScrollValueButton(icon: MenuIcon, label: String, value: String?, valueColor: Color, enabled: Boolean,
+                              borderWidth: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+            .border(borderWidth, SignalOrange, RoundedCornerShape(12.dp)).clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        MenuIconView(icon, Modifier.size(28.dp))
+        // the label keeps its own width (a long watch name is cut at 180 dp); the value gets the rest
+        Text(label, color = Foam, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp).widthIn(max = 180.dp))
+        // a short value sits at the right like "My boat" on Boat; a long one scrolls, again and again, while shown
+        Box(Modifier.weight(1f).padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) {
+            if (value != null) Text(value, color = valueColor, fontSize = 13.sp, maxLines = 1, softWrap = false,
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE))
+        }
+        Text("›", color = SignalOrange, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.alpha(if (enabled) 1f else 0f))
     }
 }
 

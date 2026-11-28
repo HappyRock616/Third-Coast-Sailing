@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: a different launcher name so the test copy is easy to tell from the signed app. -->
+<!-- Debug builds only: a different launcher name so the test copy is easy to tell from the signed app. "Debug" comes
+     first, because the launcher cuts long names short (Darren, 2026-11-22). -->
 <resources>
-    <string name="app_name">TCS Debug</string>
+    <string name="app_name">Debug - TCS</string>
 </resources>

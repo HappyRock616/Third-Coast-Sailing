@@ -75,7 +75,9 @@ class AnchorService : Service() {
     private fun onLocation(loc: Location) {
         if (!AnchorWatch.state.armed) return                 // switched off; a fix already queued must not ring
         lastFixMs = System.currentTimeMillis()
-        AnchorWatch.onFix(this, loc.toBoatFix())
+        val f = loc.toBoatFix()
+        com.thirdcoastsailing.app.watch.WatchLink.onPhoneFix(f)
+        AnchorWatch.onFix(this, f)
         val s = AnchorWatch.state
         val errFt = if (loc.hasAccuracy()) loc.accuracy * FT_PER_M else 0.0      // no accuracy given: taken as exact
         val verdict = AnchorRules.onFix(s.toAnchor()?.first, errFt, s.radiusFt, rechecking, s.alarming,
@@ -136,6 +138,7 @@ class AnchorService : Service() {
                 lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, AnchorWatch.FIX_MS, 0f, listener, Looper.getMainLooper())
             }.isSuccess
             if (!listening) { notifyAnchorStopped(this); stopSelf(); return START_NOT_STICKY }   // no permission or no GPS
+            com.thirdcoastsailing.app.watch.WatchLink.acquire(this, "anchor")    // Garmin watch link while the watch runs
         }
         when (intent?.action) {
             ACTION_SILENCE -> silence()
@@ -206,6 +209,7 @@ class AnchorService : Service() {
 
     override fun onDestroy() {
         runCatching { lm.removeUpdates(listener) }
+        com.thirdcoastsailing.app.watch.WatchLink.release("anchor")
         runCatching { alarms.cancel(servicePending(ACTION_CHECK)) }
         handler.removeCallbacks(recheckTimeout)                    // stop a recheck in progress
         recheckWake?.let { if (it.isHeld) it.release() }

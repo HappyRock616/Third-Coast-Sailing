@@ -289,7 +289,7 @@ private fun latLonLine(lat: Double, lon: Double) =
 
 /** True heading (°) of the top of the phone from the compass (magnetic variation applied), or null without one. */
 @Composable
-private fun rememberPhoneHeading(fix: BoatFix?): Double? {
+internal fun rememberPhoneHeading(fix: BoatFix?): Double? {
     val context = LocalContext.current
     var heading by remember { mutableStateOf<Double?>(null) }
     val decl = remember(fix == null) {

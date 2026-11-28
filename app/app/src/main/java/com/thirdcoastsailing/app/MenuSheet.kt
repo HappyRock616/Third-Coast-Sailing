@@ -62,6 +62,7 @@ class MenuActions(
     val onBaroOpen: () -> Unit, val onBaroToggle: (Boolean) -> Unit, val onNight: (Boolean) -> Unit,
     val onOffline: (Boolean) -> Unit, val onGauge: (Boolean) -> Unit, val onTrip: (Boolean) -> Unit,
     val onTripReset: () -> Unit, val onGpsPermission: () -> Unit, val onLocationSettings: () -> Unit,
+    val onWatchPair: () -> Unit, val onWatchSetup: () -> Unit,
 )
 
 /** 42.77330° N  86.20340° W */
@@ -129,6 +130,8 @@ fun MenuSheet(
             MenuDivider()
             AnchorMenuRow(onOpen = actions.onAnchorOpen, onToggle = actions.onAnchorToggle)
             MenuButton(MenuIcon.BOAT, "Boat", boatName, onClick = actions.onBoats)
+            // Garmin watch: the paired watch (hold to reset); a tap opens the watch screen (pair, Gadgetbridge setup)
+            com.thirdcoastsailing.app.watch.WatchMenuBox(onSetup = actions.onWatchSetup)
             MenuButton(MenuIcon.SEXTANT, "Celestial", onClick = actions.onCelestial)
             MenuButton(MenuIcon.CHARTS, "Charts", if (ChartManager.updates.isNotEmpty()) "update" else null, onClick = actions.onCharts)
             MenuButton(MenuIcon.INFO, "About", "v$appVersion", onClick = actions.onAbout)

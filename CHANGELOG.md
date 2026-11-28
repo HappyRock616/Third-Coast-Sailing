@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.1 (2026-11-23)
+
+### Added
+- **Garmin watch link (optional, in development):** the phone side of the Third Coast Sailing watch app. The watch shows the gauge, forecast wind and waves, depth, route, anchor watch and MOB, and can set the anchor or raise a MOB from the wrist. It goes through Gadgetbridge (Garmin Connect is detected but not yet confirmed to work); the watch app's requests reach TCS through a small server that only accepts connections from the phone itself. Pair from the watch box under Boat in the menu: a setup checklist walks through Gadgetbridge, its Intent API switch and picking your watch ("Nearby devices" permission, used only to read which paired Bluetooth device is the watch). Pairing is confirmed on the phone with Allow and checked on every message. The watch app itself is not in the Connect IQ store yet.
+- A MOB raised from the watch keeps the time it was tapped, even if it arrives late; the pin uses the watch's GPS at that moment, else the phone's position then, else the phone's position on arrival, flagged on screen.
+- **Celestial modes:** Training · Show me, Training · Check me, and Navigator (dead-reckoning based, GPS hidden until Compare); bearing at MARK, noon Sun and Polaris latitude lessons, orange variables in every equation, and a fix workbook.
+
+### Changed
+- Gauge speed and course blank out below about 0.5 kt (course below about 1 kt, or when the GPS says its course is unreliable) instead of jumping around at the dock; the course ring stays at the last good heading, dimmed.
 ## 0.10.0 (2026-11-19)
 
 Needs the new chart packages: the five lake packages now carry the currents grid, and all 23 regions were re-tiled. Publish them (catalog re-signed) together with this version, or the Currents switch reports "update your lake charts".

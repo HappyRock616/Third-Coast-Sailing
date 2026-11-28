@@ -37,6 +37,8 @@ object PrefKeys {
     const val DISCLAIMER_ACCEPTED = "disclaimerAccepted"
     /** Location has been asked for once (after a permanent denial the app opens its settings page instead). */
     const val LOCATION_ASKED = "locationAsked"
+    /** "Nearby devices" (Garmin watch link) has been asked for once. */
+    const val WATCH_NEARBY_ASKED = "watchNearbyAsked"
 }
 
 /**

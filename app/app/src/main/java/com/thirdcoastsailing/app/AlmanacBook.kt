@@ -135,8 +135,12 @@ private fun dc(deg: Double): String = Workbook.decText(deg).replace("°", " ").r
  * @param target page and row to open at (from a workbook line), or null for today
  * @param sights the workbook's sights, so search can jump to their pages
  */
+/** Check me and Navigator: when set, tapping a printed value picks it for the workbook line being filled in. */
+private val LocalCellPick = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
-fun AlmanacBook(target: AlmanacTarget?, sights: List<WorkbookSight>) {
+fun AlmanacBook(target: AlmanacTarget?, sights: List<WorkbookSight>, pickLabel: String? = null,
+                onPickCell: ((String) -> Unit)? = null, onCancelPick: () -> Unit = {}) {
     val now = System.currentTimeMillis()
     var day by remember { mutableStateOf(now - Math.floorMod(now, DAY_MS)) }
     var section by remember { mutableStateOf(AlmanacSection.SUN_MOON) }
@@ -161,6 +165,12 @@ fun AlmanacBook(target: AlmanacTarget?, sights: List<WorkbookSight>) {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        // ---- Check me / Navigator: picking a value for a workbook line
+        if (pickLabel != null) Row(verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).background(SignalOrange, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Text("Tap the value for $pickLabel", color = INK, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onCancelPick) { Text("Cancel", color = INK) }
+        }
         // ---- sections and search
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -193,7 +203,7 @@ fun AlmanacBook(target: AlmanacTarget?, sights: List<WorkbookSight>) {
                 .verticalScroll(vs).horizontalScroll(rememberScrollState()).padding(12.dp)
         ) {
             val book = BookStyle(scale)
-            when (section) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalCellPick provides onPickCell) { when (section) {
                 AlmanacSection.SUN_MOON, AlmanacSection.ARIES_PLANETS, AlmanacSection.STARS -> {
                     val p = page
                     if (p == null) Text("Working…", color = INK)
@@ -205,7 +215,7 @@ fun AlmanacBook(target: AlmanacTarget?, sights: List<WorkbookSight>) {
                 }
                 AlmanacSection.INCREMENTS -> IncrementsPage(minute, book, second) { markY = it }
                 AlmanacSection.CORRECTIONS -> CorrectionsPage(book, dipFt) { markY = it }
-            }
+            } }
             Text("Pinch to change the size · turn the phone for wider pages", color = RULE, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
         }
         // bring the highlighted row into view
@@ -250,10 +260,14 @@ private fun BookRow(cells: List<String>, widths: List<Int>, b: BookStyle, highli
         Modifier.background(if (highlight) MARK else Color.Transparent)
             .then(if (highlight) Modifier.onGloballyPositioned { onMark(it.positionInParent().y) } else Modifier)
     ) {
+        val pick = LocalCellPick.current
         for ((i, c) in cells.withIndex()) Text(c, color = INK, fontFamily = FontFamily.Serif, fontSize = b.body,
             fontWeight = if (bold && i == 0) FontWeight.Bold else FontWeight.Normal,
             textAlign = if (i == 1 && widths.size == 4 && widths[1] > 100) TextAlign.Start else TextAlign.End,
-            modifier = Modifier.width(b.w(widths[i])).padding(end = 6.dp))
+            modifier = Modifier.width(b.w(widths[i]))
+                // picking: every printed number can be tapped (not the row's label column)
+                .then(if (pick != null && i > 0 && c.any { it.isDigit() }) Modifier.clickable { pick(c) } else Modifier)
+                .padding(end = 6.dp))
     }
 }
 

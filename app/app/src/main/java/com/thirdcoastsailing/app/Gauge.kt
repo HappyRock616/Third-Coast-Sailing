@@ -61,6 +61,7 @@ data class GaugeData(
     val twsKn: Double?,           // forecast true wind speed
     val polar: Polar?,            // active boat polar
     val outside: Boolean = false, // phone outside the Great Lakes: wind, polar target and depth greyed out
+    val headingLive: Boolean = true, // false: GPS course can't be trusted (GaugeFilter); the ring holds headingDeg, dimmed, box "—"
 )
 
 private const val NO_GO_DEG = 30f          // red/green arcs either side of the bow
@@ -134,18 +135,19 @@ private fun DrawScope.drawGauge(d: GaugeData, k: Float, tm: TextMeasurer) {
         rotate(rotateDeg, pivot = center) { drawText(layout, topLeft = tl) }
     }
 
-    // ---- compass ring (rotates with heading)
+    // ---- compass ring (rotates with heading); dimmed while the course can't be trusted (held at the last good one)
+    val ringA = if (d.headingLive) 1f else 0.4f
     drawCircle(GNavy.copy(alpha = 0.82f), mid, c, style = Stroke(rOut - rIn))
-    drawCircle(GLine, rOut, c, style = Stroke(2f * k))
-    drawCircle(GLine, rIn, c, style = Stroke(2f * k))
+    drawCircle(GLine.copy(alpha = ringA), rOut, c, style = Stroke(2f * k))
+    drawCircle(GLine.copy(alpha = ringA), rIn, c, style = Stroke(2f * k))
     for (deg in 0 until 360 step 5) {
         val s = screen(deg.toDouble())
         val big = deg % 30 == 0
         val len = (if (big) 14f else if (deg % 10 == 0) 9f else 5f) * k
-        drawLine(if (big) GFoam else GMist, at(rOut - 1f * k, s), at(rOut - len, s),
+        drawLine((if (big) GFoam else GMist).copy(alpha = ringA), at(rOut - 1f * k, s), at(rOut - len, s),
             strokeWidth = (if (big) 2.4f else 1.4f) * k)
         if (big) text(if (deg == 0) "N" else "%03d".format(deg), at(mid - 6f * k, s),
-            if (deg == 0) 19f else 15f, if (deg == 0) GOrange else GFoam, rotateDeg = s.toFloat())
+            if (deg == 0) 19f else 15f, (if (deg == 0) GOrange else GFoam).copy(alpha = ringA), rotateDeg = s.toFloat())
     }
 
     // ---- no-go arcs just inside the ring, fixed to the bow
@@ -214,8 +216,9 @@ private fun DrawScope.drawGauge(d: GaugeData, k: Float, tm: TextMeasurer) {
     val bt = Offset(c.x - bw / 2, c.y - mid - bh / 2)
     drawRoundRect(GNavy, bt, Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(12f * k))
     drawRoundRect(GOrange, bt, Size(bw, bh), androidx.compose.ui.geometry.CornerRadius(12f * k), style = Stroke(3f * k))
-    // no course yet (no GPS fix, or not moving since the app started): a dash rather than "---°"
-    text(d.headingDeg?.let { "%03d°".format(it.roundToInt() % 360) } ?: "—", Offset(c.x, c.y - mid + 1f * k), 32f, GFoam)
+    // no course to trust (no GPS fix, or too slow for GPS course: GaugeFilter): a dash rather than "---°"
+    text(d.headingDeg?.takeIf { d.headingLive }?.let { "%03d°".format(it.roundToInt() % 360) } ?: "—",
+        Offset(c.x, c.y - mid + 1f * k), 32f, GFoam)
     val ptr = Path().apply {
         moveTo(c.x - 9f * k, c.y - mid + bh / 2); lineTo(c.x + 9f * k, c.y - mid + bh / 2); lineTo(c.x, c.y - mid + bh / 2 + 10f * k); close()
     }

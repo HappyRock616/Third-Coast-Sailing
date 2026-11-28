@@ -1,0 +1,4 @@
+• Garmin watch link (optional, in development): pair the Third Coast Sailing watch app through Gadgetbridge from the watch box under Boat in the menu
+• MOB from the watch keeps the time it was tapped, even if it arrives late
+• Celestial: Training and Navigator modes, noon Sun and Polaris lessons, fix workbook
+• Gauge speed and course blank out when nearly stopped instead of jumping around

@@ -88,6 +88,7 @@ object MobWatch {
         val windKn: Double? = null,              // forecast wind at the pin (10 m), knots
         val windFromDeg: Double? = null,         // direction the wind blows from, true
         val pending: Boolean = false,            // pressed without a fresh fix: the pin moves to the first fresh one
+        val approx: Boolean = false,             // a late watch MOB: the pin is the phone's position on arrival, not the mark
     ) {
         val active get() = pin != null || pending
 
@@ -111,7 +112,8 @@ object MobWatch {
         val lat = p.getString("lat", null)?.toDoubleOrNull(); val lon = p.getString("lon", null)?.toDoubleOrNull()
         val pending = p.getBoolean("pending", false)
         if ((lat != null && lon != null) || pending) state = State(if (lat != null && lon != null) GeoPt(lat, lon) else null,
-            p.getLong("t", 0L), p.getString("wkn", null)?.toDoubleOrNull(), p.getString("wdir", null)?.toDoubleOrNull(), pending)
+            p.getLong("t", 0L), p.getString("wkn", null)?.toDoubleOrNull(), p.getString("wdir", null)?.toDoubleOrNull(), pending,
+            p.getBoolean("approx", false))
     }
 
     /** Write the current mark to the phone, or clear it when MOB is reset. */
@@ -119,6 +121,7 @@ object MobWatch {
         val s = state
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply {
             clear()
+            if (s.approx && s.active) putBoolean("approx", true)
             if (s.pending) { putBoolean("pending", true); putLong("t", s.timeMs) }
             if (s.pin != null) {
                 putString("lat", s.pin.lat.toString()); putString("lon", s.pin.lon.toString()); putLong("t", s.timeMs)
@@ -136,6 +139,16 @@ object MobWatch {
         val now = System.currentTimeMillis()
         state = if (at != null && at.fresh) State(GeoPt(at.lat, at.lon), now)
         else State(at?.let { GeoPt(it.lat, it.lon) }, now, pending = true)
+        save(context)
+    }
+
+    /**
+     * MOB marked on the Garmin watch (WatchMob.place decides the pin). `timeMs` is the watch's mark time, kept even when
+     * it arrives late: it's when the person went in, and the watch's MOB_RESET carries it. No pin: wait for the phone's
+     * first fresh fix. `approx`: the pin isn't where the MOB was marked (shown on the MOB box).
+     */
+    fun activateFromWatch(context: Context, timeMs: Long, pin: GeoPt?, approx: Boolean) {
+        state = if (pin != null) State(pin, timeMs, approx = approx) else State(null, timeMs, pending = true, approx = approx)
         save(context)
     }
 
@@ -233,6 +246,9 @@ fun MobBox(boat: BoatFix?, onActivate: () -> Unit, onReset: () -> Unit, modifier
                 }
                 if (s.active) {
                     Text(mobLine(s, boat), color = MOB_DARK, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    // a watch MOB that arrived late with no position from the time of the mark
+                    if (s.approx) Text("Pin = phone's position when the watch's MOB arrived, not where it was marked",
+                        color = MOB_DARK, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text("hold 5 s to reset", color = MOB_DARK.copy(alpha = 0.8f), fontSize = 11.sp)
                 }
             }
@@ -244,7 +260,8 @@ fun MobBox(boat: BoatFix?, onActivate: () -> Unit, onReset: () -> Unit, modifier
                 maxLines = 1, modifier = Modifier.padding(start = if (s.active) 8.dp else 12.dp))
             if (s.active) Column(Modifier.padding(start = 8.dp)) {
                 Text(mobLine(s, boat), color = MOB_DARK, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("hold 5 s to reset", color = MOB_DARK.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1)
+                Text(if (s.approx) "pin not at the mark · hold 5 s to reset" else "hold 5 s to reset",
+                    color = MOB_DARK.copy(alpha = 0.8f), fontSize = 10.sp, maxLines = 1)
             }
         }
     }

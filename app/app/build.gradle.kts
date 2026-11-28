@@ -13,8 +13,8 @@ android {
         applicationId = "com.thirdcoastsailing.app"
         minSdk = 29                       // Android 10 and newer
         targetSdk = 37
-        versionCode = 19
-        versionName = "0.10.0"                // 0.10: US coastal zones
+        versionCode = 20
+        versionName = "0.10.1"                // 0.10: US coastal zones; 0.10.1: Garmin watch link
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -41,6 +41,16 @@ android {
                 // kotlin.text). Optimizing the whole app keeps every caller consistent with the optimized library code.
                 enable = true
             }
+        }
+        // Release code (R8 full mode, not debuggable) signed with the debug key and installed under its own id
+        // ("TCS Smoke"), to smoke-test the optimized build on a phone that has the signed app. Never published.
+        // Name: src/smoke/res/values/strings.xml.
+        create("smoke") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".smoke"
+            versionNameSuffix = "-smoke"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
     compileOptions {

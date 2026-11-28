@@ -96,7 +96,9 @@ class CelestialTest {
         assertEquals(null, u.enlarged)                                        // perfect sights: no extra spread
         assertTrue("radius ${u.radius95Nm}", u.radius95Nm in 3.5..6.0)
         // the same sights rated Hard give a bigger circle
-        val hard = Workbook.fix(works.map { Workbook.work(it.sight.copy(condition = SightCondition.HARD), set.copy(level = SkillLevel.INTERMEDIATE)) }.mapNotNull { it.lop })!!
+        // (Check me: the navigator types every line; here the right values, so the lines are the same)
+        val hard = Workbook.fix(works.map { w -> Workbook.work(w.sight.copy(condition = SightCondition.HARD, entries = w.lines.associate { it.field to it.expected }),
+            set.copy(level = SkillLevel.INTERMEDIATE)) }.mapNotNull { it.lop })!!
         assertTrue(hard.uncertainty!!.radius95Nm > 1.8 * u.radius95Nm)
         assertTrue(fix.offsetNm > 7.0 && fix.drIsGps)                       // DR was set 8 nm off
     }

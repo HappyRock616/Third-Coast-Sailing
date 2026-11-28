@@ -11,25 +11,33 @@ import kotlin.math.sqrt
  * The sight workbook: each sight worked the way a navigator works it on paper, with the printed-almanac method
  * (values at the whole hour + increments for minutes and seconds + v/d corrections), the altitude correction chain,
  * the traditional assumed position (whole-degree latitude, whole-degree LHA) and the calculated altitude by formula.
- * Every line carries its equation and the numbers that went into it, so the screen can show the working.
+ * Every line carries its equation and the numbers that went into it, so the screen can show the working. In the
+ * worked numbers, values read from the sextant or the almanac tables are wrapped in «…» (the screen shows them in
+ * bold orange as the variables of each equation); [plain] removes the marks.
  *
  * Almanac values and corrections are rounded to 0.1' like the printed tables, so each line adds up exactly.
  *
- * Skill levels:
- *  BEGINNER / INTERMEDIATE  every line is filled in by the app (the screen shows where each came from)
- *  ADVANCED                 the navigator types every line; each is checked against the right value worked from
- *                           the navigator's OWN earlier lines, so the first mistake is flagged and later lines
- *                           that follow correctly from it are not. Nothing is corrected: the line of position and
- *                           fix are plotted from the navigator's own numbers.
+ * Skill levels (the screen's modes):
+ *  BEGINNER      Training · Show me: every line is filled in by the app (the screen shows where each came from)
+ *  INTERMEDIATE  Training · Check me: the navigator types (or picks from the tables) every line; each is checked at
+ *                once and a wrong one can be shown
+ *  ADVANCED      Navigator: the navigator types or picks every line, working from a DR; the checks are shown only
+ *                when asked ("Check my working")
+ *  At INTERMEDIATE and ADVANCED each line is checked against the right value worked from the navigator's OWN earlier
+ *  lines, so the first mistake is flagged and later lines that follow correctly from it are not. Nothing is
+ *  corrected: the line of position and fix are plotted from the navigator's own numbers.
  *
  * Pure Kotlin (no Android) so it can be tested on a PC.
  */
 
 /**
  * One reading of the sextant: the instant "mark" was pressed, the altitude read, and where the boat was
- * (`gps` = that position came from GPS; false = a typed DR position).
+ * (`gps` = that position came from GPS; false = a DR position). `bearingDeg`: roughly which way the navigator faced
+ * (true), from the phone's compass or picked, if known. `truth`: the GPS position at the mark when `dr` is a DR
+ * (Navigator mode), kept for the comparison after the fix.
  */
-data class Shot(val timeMs: Long, val hsDeg: Double, val dr: LatLon, val gps: Boolean = true)
+data class Shot(val timeMs: Long, val hsDeg: Double, val dr: LatLon, val gps: Boolean = true,
+                val bearingDeg: Double? = null, val truth: LatLon? = null)
 
 /** Lines of the workbook. Advanced users type one value per line. */
 enum class Field {
@@ -71,6 +79,7 @@ data class WorkbookSight(
     val shots: List<Shot> = emptyList(),
     val entries: Map<Field, Double> = emptyMap(),
     val condition: SightCondition = SightCondition.MODERATE,
+    val checked: Boolean = false,          // Navigator: "Check my working" pressed, so the checks are shown
 )
 
 /**
@@ -230,6 +239,9 @@ object Workbook {
     private const val TOL_ZN = 0.35         // azimuth (degrees)
     private const val TOL_NM = 0.15         // intercept
 
+    /** Worked text without the «variable» marks. */
+    fun plain(worked: String): String = worked.replace("«", "").replace("»", "")
+
     /** Round degrees to 0.1' (as printed). */
     fun r1(deg: Double): Double = (deg * 600.0).roundToLong() / 600.0
     /** Round arc-minutes to 0.1'. */
@@ -250,7 +262,7 @@ object Workbook {
         val shot = averageOf(kept)
         val used = kept.size
         val res = residuals(valid, rateMinPerMin = rate)
-        val adv = set.level == SkillLevel.ADVANCED
+        val adv = set.level != SkillLevel.BEGINNER           // the navigator types (or picks) every line
         val lines = mutableListOf<WorkLine>()
         // u(f): the value later lines use. ADVANCED: what was typed (if typed), else the right value.
         val typed = if (adv) s.entries else emptyMap()
@@ -264,6 +276,7 @@ object Workbook {
             }
             val v = t ?: expected
             val clean = worked.replace("+ −", "− ").replace("+ +", "+ ")          // "+ −1.5′" reads "− 1.5′"
+                .replace("+ «−", "− «").replace("+ «+", "+ «")                  // the same inside a «variable»
             lines += WorkLine(f, label, if (adv) t else expected, expected, formula, clean, check, hint)
             return v
         }
@@ -294,28 +307,28 @@ object Workbook {
         }
         val ghaName = if (isStar) "GHA ♈" else "GHA"
         val uGhaH = add(Field.GHA_HOUR, "$ghaName at ${hh(hourMs)}h", ghaH, TOL_MIN,
-            "$ghaName (${hh(hourMs)}h) from the daily page", "= ${ang(ghaH)}")
+            "$ghaName (${hh(hourMs)}h) from the daily page", "= «${ang(ghaH)}»")
         val uIncr = add(Field.INCREMENT, "Increment $mmss", incr, TOL_MIN,
-            "Increment for $mmss (${if (isStar) "Aries" else if (body == SkyBody.Moon) "Moon" else "Sun/planets"} column)", "= ${ang(incr)}")
+            "Increment for $mmss (${if (isStar) "Aries" else if (body == SkyBody.Moon) "Moon" else "Sun/planets"} column)", "= «${ang(incr)}»")
 
         var uVc = 0.0
         val hasV = body == SkyBody.Moon || body is SkyBody.Planet
         if (hasV) {
             val v = m1((norm360(ghaH1 - ghaH) - step) * 60.0)
-            val uV = add(Field.V, "v", v, TOL_MIN, "v: extra GHA per hour, from the daily page", "= ${mins(v)}")
+            val uV = add(Field.V, "v", v, TOL_MIN, "v: extra GHA per hour, from the daily page", "= «${mins(v)}»")
             uVc = add(Field.V_CORR, "v correction", m1(uV * dtH), TOL_MIN, "v corr = v × minutes past the hour ÷ 60",
-                "= ${mins(uV)} × ${minutesPast(dtH)} ÷ 60")
+                "= «${mins(uV)}» × ${minutesPast(dtH)} ÷ 60")
         }
         var uSha = 0.0
         if (isStar) {
             val sha = r1(starNoon!!.sha ?: 0.0)
-            uSha = add(Field.SHA, "SHA ${body.name}", sha, TOL_MIN, "SHA from the star list", "= ${ang(sha)}")
+            uSha = add(Field.SHA, "SHA ${body.name}", sha, TOL_MIN, "SHA from the star list", "= «${ang(sha)}»")
         }
         val ghaExp = r1(norm360(uGhaH + uIncr + uVc / 60.0 + uSha))
         val ghaWorked = buildString {
-            append("= ${ang(uGhaH)} + ${ang(uIncr)}")
+            append("= «${ang(uGhaH)}» + «${ang(uIncr)}»")
             if (hasV) append(" + ${mins(uVc)}")
-            if (isStar) append(" + ${ang(uSha)}")
+            if (isStar) append(" + «${ang(uSha)}»")
             append(" = ${ang(ghaExp)}")
         }
         val ghaFormula = when {
@@ -328,17 +341,17 @@ object Workbook {
         val uDec: Double
         if (isStar) {
             val dec = r1(starNoon!!.dec)
-            uDec = add(Field.DEC, "Dec ${body.name}", dec, TOL_MIN, "Dec from the star list", "= ${decText(dec)}")
+            uDec = add(Field.DEC, "Dec ${body.name}", dec, TOL_MIN, "Dec from the star list", "= «${decText(dec)}»")
         } else {
             val decH = r1(atHour!!.dec); val decH1 = r1(atNextHour!!.dec)
-            val uDecH = add(Field.DEC_HOUR, "Dec at ${hh(hourMs)}h", decH, TOL_MIN, "Dec (${hh(hourMs)}h) from the daily page", "= ${decText(decH)}")
+            val uDecH = add(Field.DEC_HOUR, "Dec at ${hh(hourMs)}h", decH, TOL_MIN, "Dec (${hh(hourMs)}h) from the daily page", "= «${decText(decH)}»")
             val d = m1((decH1 - decH) * 60.0)
-            val uD = add(Field.D, "d", d, TOL_MIN, "d: change in Dec per hour (+ if moving north, − if south)", "= ${mins(d)}")
+            val uD = add(Field.D, "d", d, TOL_MIN, "d: change in Dec per hour (+ if moving north, − if south)", "= «${mins(d)}»")
             val uDc = add(Field.D_CORR, "d correction", m1(uD * dtH), TOL_MIN, "d corr = d × minutes past the hour ÷ 60",
-                "= ${mins(uD)} × ${minutesPast(dtH)} ÷ 60")
+                "= «${mins(uD)}» × ${minutesPast(dtH)} ÷ 60")
             val decExp = r1(uDecH + uDc / 60.0)
             uDec = add(Field.DEC, "Dec ${body.name}", decExp, TOL_MIN, "Dec = Dec (hour) + d corr",
-                "= ${decText(uDecH)} + ${mins(uDc)} = ${decText(decExp)}")
+                "= «${decText(uDecH)}» + ${mins(uDc)} = ${decText(decExp)}")
         }
 
         // printed-almanac extract (the rows the numbers came from)
@@ -366,32 +379,32 @@ object Workbook {
         val hs = shot.hsDeg
         val ic = m1(-set.indexErrorMin)
         val uIc = add(Field.IC, "Index correction", ic, TOL_MIN, "IC = − index error (on the arc −, off the arc +)",
-            "= ${mins(ic)}")
+            "= «${mins(ic)}»")
         val dip = m1(SightReduction.dipMin(set.heightOfEyeFt))
         val uDip = add(Field.DIP, "Dip", dip, TOL_CORR, "Dip = −0.97′ × √(height of eye in ft)",
-            "= −0.97 × √${"%.0f".format(set.heightOfEyeFt)} = ${mins(dip)}")
+            "= −0.97 × √${"%.0f".format(set.heightOfEyeFt)} = «${mins(dip)}»")
         val haExp = r1(hs + (uIc + uDip) / 60.0)
         val uHa = add(Field.HA, "Ha (apparent altitude)", haExp, TOL_MIN, "Ha = Hs + IC + Dip",
-            "= ${alt(hs)} + ${mins(uIc)} + ${mins(uDip)} = ${alt(haExp)}")
+            "= «${alt(hs)}» + «${mins(uIc)}» + «${mins(uDip)}» = ${alt(haExp)}")
         val r = m1(-SightReduction.refractionMin(uHa, set.temperatureC, set.pressureMb))
         val uR = add(Field.REFRACTION, "Refraction", r, TOL_CORR, "R = −1′ / tan(Ha + 7.31 / (Ha + 4.4)), for temperature and pressure",
-            "= ${mins(r)}")
+            "= «${mins(r)}»")
         var uPa = 0.0
         if (body !is SkyBody.Star) {
             val pa = m1(SightReduction.parallaxMin(now.hp, uHa))
-            uPa = add(Field.PARALLAX, "Parallax", pa, TOL_CORR, "PA = HP × cos Ha", "= ${"%.1f".format(now.hp)}′ × cos ${alt(uHa)} = ${mins(pa)}")
+            uPa = add(Field.PARALLAX, "Parallax", pa, TOL_CORR, "PA = HP × cos Ha", "= «${"%.1f".format(now.hp)}′» × cos ${alt(uHa)} = «${mins(pa)}»")
         }
         var uSd = 0.0
         if (body == SkyBody.Sun || body == SkyBody.Moon) {
             val sd = m1(SightReduction.semiDiameterMin(body, s.limb, now.sd, now.hp, uHa))
             val which = when (s.limb) { Limb.LOWER -> "lower limb: +SD"; Limb.UPPER -> "upper limb: −SD"; Limb.CENTER -> "center: 0" }
-            uSd = add(Field.SEMI_DIAMETER, "Semi-diameter", sd, TOL_CORR, "SD ($which)", "= ${mins(sd)}")
+            uSd = add(Field.SEMI_DIAMETER, "Semi-diameter", sd, TOL_CORR, "SD ($which)", "= «${mins(sd)}»")
         }
         val hoExp = r1(uHa + (uR + uPa + uSd) / 60.0)
         val hoWorked = buildString {
-            append("= ${alt(uHa)} + ${mins(uR)}")
-            if (body !is SkyBody.Star) append(" + ${mins(uPa)}")
-            if (body == SkyBody.Sun || body == SkyBody.Moon) append(" + ${mins(uSd)}")
+            append("= ${alt(uHa)} + «${mins(uR)}»")
+            if (body !is SkyBody.Star) append(" + «${mins(uPa)}»")
+            if (body == SkyBody.Sun || body == SkyBody.Moon) append(" + «${mins(uSd)}»")
             append(" = ${alt(hoExp)}")
         }
         val hoFormula = when {
@@ -461,7 +474,7 @@ object Workbook {
         val t = kept.map { it.timeMs }.average().toLong()
         val hs = kept.map { it.hsDeg }.average()
         val near = kept.minBy { abs(it.timeMs - t) }
-        return Shot(t, hs, near.dr, near.gps)
+        return Shot(t, hs, near.dr, near.gps, near.bearingDeg, near.truth)
     }
 
     /**
@@ -640,7 +653,7 @@ object Workbook {
      * Work every sight and cross the lines. If the fix lands more than [REWORK_NM] from where the sights were worked
      * (a poor DR), the sights are worked again from the fix (assumed positions chosen near it) and crossed again, up
      * to [MAX_PASSES] passes: a straight line of position is only a good stand-in for its circle near the assumed
-     * position. Not at ADVANCED, where the navigator chooses the assumed positions. A sight that can't be worked
+     * position. Only when the app fills the lines (BEGINNER): otherwise the navigator chooses the assumed positions. A sight that can't be worked
      * (bad data) gives an empty SightWork rather than stopping the others.
      */
     fun solve(sights: List<WorkbookSight>, set: WorkbookSettings): Pair<List<SightWork>, WorkFix?> {
@@ -651,7 +664,7 @@ object Workbook {
         var works = workAll(null)
         var best = runCatching { fix(works.mapNotNull { it.lop }) }.getOrNull()
         var passes = 1
-        while (set.level != SkillLevel.ADVANCED && best != null && passes < MAX_PASSES) {
+        while (set.level == SkillLevel.BEGINNER && best != null && passes < MAX_PASSES) {
             val d = best.drAtFix
             val from = moved?.let { LatLon(d.lat + it.lat, d.lon + it.lon) } ?: d
             if (distanceNm(from, best.position) <= REWORK_NM) break

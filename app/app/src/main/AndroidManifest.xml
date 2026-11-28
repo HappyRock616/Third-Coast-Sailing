@@ -23,7 +23,29 @@
          without it the check may run up to about 10 minutes late) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!-- Garmin watch companion. It goes through Gadgetbridge: the watch app's requests reach a small server inside TCS
+         that listens on 127.0.0.1 only (INTERNET above covers the socket; nothing goes to the internet), and TCS sends
+         to the watch through Gadgetbridge's Intent API. The <queries> below let TCS see whether Gadgetbridge and its
+         Internet Helper are installed.
+         The direct Bluetooth Low Energy link (the phone advertises a beacon and accepts the watch's connection; it never
+         scans) is still in the app but switched off; these permissions are for it. Android 12+: "Nearby devices".
+         Android 10-11: the old install-time Bluetooth permissions. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+
+    <queries>
+        <package android:name="nodomain.freeyourgadget.gadgetbridge" />
+        <package android:name="nodomain.freeyourgadget.gadgetbridge.nightly" />
+        <package android:name="nodomain.freeyourgadget.gadgetbridge.nightly_nopebble" />
+        <package android:name="nodomain.freeyourgadget.internethelper" />
+        <!-- Garmin Connect: with it alone TCS can't push, so the watch app polls (PROTOCOL.md 9.6) -->
+        <package android:name="com.garmin.android.apps.connectmobile" />
+    </queries>
+
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
 
     <application

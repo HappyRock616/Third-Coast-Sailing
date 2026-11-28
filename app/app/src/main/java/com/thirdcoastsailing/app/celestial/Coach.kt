@@ -13,9 +13,9 @@ package com.thirdcoastsailing.app.celestial
  */
 
 enum class SkillLevel(val title: String, val description: String) {
-    BEGINNER("Beginner", "Step-by-step: what to shoot, when, where to look and how to use the sextant"),
-    INTERMEDIATE("Intermediate", "Suggested bodies and times; you do the rest"),
-    ADVANCED("Advanced", "Tables and calculator only; fix plotted on the chart"),
+    BEGINNER("Training · Show me", "Step-by-step: what to shoot, when, where to look; the app fills in every value"),
+    INTERMEDIATE("Training · Check me", "Suggested bodies; you look up each value and it's checked at once"),
+    ADVANCED("Navigator", "From your DR, with the tables; checked when you ask, GPS compared after the fix"),
 }
 
 /**

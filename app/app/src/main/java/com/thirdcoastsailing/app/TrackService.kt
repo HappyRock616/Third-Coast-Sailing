@@ -35,6 +35,7 @@ class TrackService : Service() {
     // lose hours of background fixes; outside the charted region nothing is drawn, as with live fixes
     private val listener = LocationListener { loc ->
         val f = loc.toBoatFix()
+        com.thirdcoastsailing.app.watch.WatchLink.onPhoneFix(f)
         if (GreatLakes.contains(f.lat, f.lon)) TripTrack.record(f)
     }
 
@@ -53,6 +54,7 @@ class TrackService : Service() {
             lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, BACKGROUND_FIX_MS, 0f, listener, Looper.getMainLooper())
         }.isSuccess
         if (!ok) stopSelf()                                  // no location permission or no GPS: nothing to do
+        else com.thirdcoastsailing.app.watch.WatchLink.acquire(this, "track")   // Garmin watch link while recording
         return START_NOT_STICKY                              // never restart on its own (the switch decides)
     }
 
@@ -62,6 +64,7 @@ class TrackService : Service() {
 
     override fun onDestroy() {
         runCatching { lm.removeUpdates(listener) }
+        com.thirdcoastsailing.app.watch.WatchLink.release("track")
         super.onDestroy()
     }
 

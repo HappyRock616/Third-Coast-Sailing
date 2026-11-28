@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import com.thirdcoastsailing.app.watch.WatchPairBanner
+import com.thirdcoastsailing.app.watch.WatchLink
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -124,6 +126,12 @@ class MainActivity : ComponentActivity() {
         // the app is on screen: restart background work Android may have stopped while it was switched on
         AnchorWatch.resume(this)
         TripTrack.resume(this)
+        WatchLink.acquire(this, "app")      // Garmin watch link while the app is on screen (if Nearby devices is allowed)
+    }
+
+    override fun onStop() {
+        WatchLink.release("app")            // the trip track or anchor watch keep it running in the background
+        super.onStop()
     }
 
     /** A volume press silenced the alarm: its key-up is swallowed too, so the volume doesn't change. */
@@ -203,6 +211,7 @@ private fun App() {
     var showBoats by remember { mutableStateOf(false) }
     var showCelestial by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    var showWatch by remember { mutableStateOf(false) }
     var showBaro by remember { mutableStateOf(false) }
     var showAnchor by remember { mutableStateOf(false) }
     var removeLake by remember { mutableStateOf<Lake?>(null) }
@@ -220,14 +229,30 @@ private fun App() {
     var fix by remember { mutableStateOf(DebugStart.fix) }
     val speedAvg = remember { SpeedAverage() }                 // 15-minute average SOG for the 1/2/3 h dots
     var avgSog by remember { mutableStateOf(DebugStart.fix?.sogKn?.toDouble()) }
+    val gaugeFilter = remember { GaugeFilter() }                // the gauge blanks speed and course GPS can't back up
+    var gaugeOut by remember { mutableStateOf(GaugeFilter.Out(null, null, false)) }
     var sats by remember { mutableStateOf(0 to 0) }
     var hasLocation by remember { mutableStateOf(hasFineLocation(context)) }
-    // Notification permission (Android 13+), asked when a background feature is first switched on
-    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    fun askNotifications() {
+    // Notification permission (Android 13+), asked when a background feature is first switched on; with the trip
+    // track and the anchor watch also "Nearby devices" for the Garmin watch link, the first time only (one request,
+    // so the two dialogs don't cancel each other)
+    var pairAfterPermission by remember { mutableStateOf(false) }
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        WatchLink.retry(context)
+        if (pairAfterPermission && WatchLink.hasPermission(context)) WatchLink.startPairing(context)
+        pairAfterPermission = false
+    }
+    fun askNotifications(watch: Boolean = false) {
+        val want = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context,
                 Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            want += Manifest.permission.POST_NOTIFICATIONS
+        if (watch && !WatchLink.hasPermission(context) && !prefs.getBoolean(PrefKeys.WATCH_NEARBY_ASKED, false)) {
+            want += WatchLink.NEARBY_PERMISSIONS
+            prefs.edit().putBoolean(PrefKeys.WATCH_NEARBY_ASKED, true).apply()
+            Status.show("Nearby devices lets your Garmin watch show TCS")
+        }
+        if (want.isNotEmpty()) notifPermission.launch(want.toTypedArray())
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         hasLocation = it[Manifest.permission.ACCESS_FINE_LOCATION] == true
@@ -256,7 +281,11 @@ private fun App() {
     val gps = remember {
         BoatLocation(context,
             onFix = { f ->
-                if (DebugStart.fix == null) { fix = f; speedAvg.add(f.time, f.sogKn); avgSog = speedAvg.average() }
+                if (DebugStart.fix == null) {
+                    fix = f; speedAvg.add(f.time, f.sogKn); avgSog = speedAvg.average(); WatchLink.onPhoneFix(f)
+                    gaugeOut = gaugeFilter.update(f.time, f.sogKn?.toDouble(), f.speedAccKn?.toDouble(), f.bearingDeg?.toDouble(),
+                        f.bearingAccDeg?.toDouble()).also { logGauge(f, it) }
+                }
                 MobWatch.onFix(context, f)                     // a MOB pressed before the first fix gets its position
             },
             onSatellites = { u, v -> if (sats.first != u || sats.second != v) sats = u to v })
@@ -504,7 +533,19 @@ private fun App() {
     LaunchedEffect(navFix?.lat?.let { (it * 100).roundToInt() }, navFix?.lon?.let { (it * 100).roundToInt() }, wxVersion, clock / HOUR_MS) {
         val f = navFix ?: run { forecastWind = null; return@LaunchedEffect }
         forecastWind = withContext(Dispatchers.IO) { runCatching { weather.wind(System.currentTimeMillis(), f.lat, f.lon) }.getOrNull() }
+        // the same forecast, with gusts and waves, for a Garmin watch's Gauge and Conditions pages
+        val now = System.currentTimeMillis()
+        WatchLink.wx = withContext(Dispatchers.IO) {
+            runCatching {
+                val g = weather.gustKn(now, f.lat, f.lon)
+                val wv = weather.waves(now, f.lat, f.lon)
+                WatchLink.Wx(forecastWind?.second, forecastWind?.first, g, wv?.first, wv?.second, wv?.third, now - now % HOUR_MS)
+            }.getOrNull()
+        }
     }
+    LaunchedEffect(depthFt) { WatchLink.depthFt = depthFt }
+    LaunchedEffect(activePolar) { WatchLink.polar = activePolar }
+    LaunchedEffect(activeBoat?.name) { activeBoat?.name?.let { WatchLink.setBoatName(it) } }   // the name the watch lists
 
     // ---- man overboard: mark the boat's position (see MobWatch.activate for a stale or missing fix). While it is
     // active the weather layers and the route are hidden (not deleted), and come back on reset.
@@ -552,12 +593,29 @@ private fun App() {
         onBoats = { closeDrawer(); showBoats = true },
         onCelestial = { closeDrawer(); showCelestial = true },
         onAbout = { closeDrawer(); showAbout = true },
+        onWatchPair = {
+            if (WatchLink.hasPermission(context)) WatchLink.startPairing(context)
+            else {
+                // denied before for good: Android shows no dialog, so open the app's settings
+                val act = context as? android.app.Activity
+                if (prefs.getBoolean(PrefKeys.WATCH_NEARBY_ASKED, false) && act != null &&
+                    !act.shouldShowRequestPermissionRationale(WatchLink.NEARBY_PERMISSIONS[0])) {
+                    Status.show("Allow Nearby devices in the app's settings to pair a watch")
+                    openAppSettings(context)
+                } else {
+                    prefs.edit().putBoolean(PrefKeys.WATCH_NEARBY_ASKED, true).apply()
+                    pairAfterPermission = true
+                    notifPermission.launch(WatchLink.NEARBY_PERMISSIONS)
+                }
+            }
+        },
+        onWatchSetup = { closeDrawer(); showWatch = true },
         onAnchorOpen = { closeDrawer(); showAnchor = true },
         onAnchorToggle = { on ->
             if (on && !hasLocation) {                                  // needs precise GPS: ask instead of arming
                 if (!askLocation()) Status.show("Anchor alarm needs precise location – allow it, then switch on again")
             } else if (on) {
-                askNotifications()
+                askNotifications(watch = true)
                 // no saved anchor and no fresh GPS fix yet: open the setup screen, which waits for one
                 if (!AnchorWatch.arm(context, fix)) { closeDrawer(); showAnchor = true }
             } else AnchorWatch.disarm(context)
@@ -572,7 +630,7 @@ private fun App() {
             if (on && !hasLocation) {                                  // needs GPS: ask instead of recording
                 if (!askLocation()) Status.show("Trip track needs location – allow it, then switch on again")
             } else {
-                if (on) askNotifications()
+                if (on) askNotifications(watch = true)
                 TripTrack.setOn(context, on)
                 tripNowMs = System.currentTimeMillis()
             }
@@ -679,6 +737,10 @@ private fun App() {
             if (mobActive) MobBox(fix, onActivate = {}, onReset = { MobWatch.reset(context) }, large = true,
                 modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topInsets).padding(start = 70.dp, end = 6.dp, top = 4.dp))
 
+            // Garmin watch pairing: "Allow vívoactive 5? code 4821" with Allow / Don't allow, while a watch waits
+            WatchPairBanner(Modifier.align(Alignment.TopCenter).safeDrawingPadding()
+                .padding(start = 78.dp, end = 10.dp, top = 10.dp))
+
             // Anchor watch: large yellow box with distance and bearing to the anchor (red border and "Alarm Silence" in an alarm)
             AnchorBanner(Modifier.align(Alignment.TopCenter).safeDrawingPadding()
                 .padding(start = 78.dp, end = 10.dp, top = when {
@@ -690,7 +752,10 @@ private fun App() {
             // Wind / heading gauge (transparent, over the chart)
             if (gaugeOn) WindGauge(
                 data = GaugeData(
-                    headingDeg = fix?.cogDeg?.toDouble(), sogKn = fix?.sogKn?.toDouble(),
+                    // GPS speed and course only when they can be trusted (GaugeFilter); the screenshot fix as it is
+                    headingDeg = if (DebugStart.fix != null) fix?.cogDeg?.toDouble() else gaugeOut.headingDeg,
+                    headingLive = DebugStart.fix != null || gaugeOut.headingLive,
+                    sogKn = if (DebugStart.fix != null) fix?.sogKn?.toDouble() else gaugeOut.sogKn,
                     depthFt = depthFt, twdDeg = forecastWind?.second, twsKn = forecastWind?.first,   // forecast wind at the boat, now
                     polar = activePolar,
                     outside = outside,                          // wind, polar target and depth greyed out
@@ -754,6 +819,9 @@ private fun App() {
     }
     if (showBoats) BoatScreen(boatStore) { showBoats = false; boatVersion++ }
     if (showAbout) AboutScreen(APP_VERSION) { showAbout = false }
+    // the watch screen closes on Pair, so the "Allow this watch?" banner on the chart can be seen
+    // "Pair a watch" keeps the screen open: the search and the Allow prompt show on it
+    if (showWatch) com.thirdcoastsailing.app.watch.WatchSetupScreen(onPair = { menuActions.onWatchPair() }) { showWatch = false }
     if (showAnchor) AnchorScreen(fix) { showAnchor = false }
 
     // ---- dialogs. First launch: accept the disclaimer, then pick regions to download
@@ -807,4 +875,16 @@ private fun openAppSettings(context: android.content.Context) {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             android.net.Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+}
+
+/**
+ * Debug builds: each GPS fix and what the gauge made of it (adb logcat -s TcsGauge), for checking GaugeFilter's
+ * cut-offs against a log of the phone lying still.
+ */
+private fun logGauge(f: BoatFix, o: GaugeFilter.Out) {
+    if (!BuildConfig.DEBUG) return
+    fun n(v: Float?, digits: Int) = v?.let { "%.${digits}f".format(java.util.Locale.US, it) } ?: "-"
+    android.util.Log.d("TcsGauge", "sog ${n(f.sogKn, 2)} ±${n(f.speedAccKn, 2)} kn, bearing ${n(f.bearingDeg, 0)} ±${n(f.bearingAccDeg, 0)}°" +
+        " → speed ${o.sogKn?.let { "%.1f".format(java.util.Locale.US, it) } ?: "blank"}, course " +
+        if (o.headingLive) "%.0f°".format(java.util.Locale.US, o.headingDeg ?: 0.0) else "blank${o.headingDeg?.let { " (ring held at %.0f°)".format(java.util.Locale.US, it) } ?: ""}")
 }
