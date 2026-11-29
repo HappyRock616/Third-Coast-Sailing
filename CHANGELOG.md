@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.2 (unreleased)
+## 0.10.2 (2026-11-29)
 
 ### Added
 - **Backup and restore** (menu → Backup): one file in Download/ThirdCoastSailing with your boats and custom polars (also as .pol files), the trip track (also as a GPX file for other apps), the route, the barograph log, the Celestial workbooks and the app's settings. Restore from a backup… shows what the file holds, asks, replaces, and restarts the app. An active anchor watch or MOB, the paired watch and downloaded weather are left out; a restore waits until the anchor watch and MOB are off.
