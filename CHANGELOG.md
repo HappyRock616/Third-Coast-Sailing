@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.2 (unreleased)
+
+### Added
+- **Backup and restore** (menu → Backup): one file in Download/ThirdCoastSailing with your boats and custom polars (also as .pol files), the trip track (also as a GPX file for other apps), the route, the barograph log, the Celestial workbooks and the app's settings. Restore from a backup… shows what the file holds, asks, replaces, and restarts the app. An active anchor watch or MOB, the paired watch and downloaded weather are left out; a restore waits until the anchor watch and MOB are off.
+- **Save charts to Downloads** (Charts screen): copies the installed regions to Download/ThirdCoastSailing, so they survive an uninstall; Import from a folder… brings them back.
+- Uninstalling now offers to keep the app's data (for reinstalling the same copy).
+
+### Changed
+- Track points are saved with their GPS time (for the GPX file).
+
+### Fixed
+- Charts → Import from a folder… now accepts regions downloaded by the app (chart files named with their build date, such as ontario_20261119_0159_chart.pmtiles); before, they were installed under the wrong name and reported as not matching the chart list.
+
 ## 0.10.1 (2026-11-23)
 
 ### Added

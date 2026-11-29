@@ -13,8 +13,8 @@ android {
         applicationId = "com.thirdcoastsailing.app"
         minSdk = 29                       // Android 10 and newer
         targetSdk = 37
-        versionCode = 20
-        versionName = "0.10.1"                // 0.10: US coastal zones; 0.10.1: Garmin watch link
+        versionCode = 21
+        versionName = "0.10.2"                // 0.10: US coastal zones; 0.10.1: Garmin watch link; 0.10.2: backup
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

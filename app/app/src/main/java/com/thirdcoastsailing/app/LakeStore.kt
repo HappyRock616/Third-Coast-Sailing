@@ -121,13 +121,14 @@ class LakeStore(private val context: Context) {
         val unverified = mutableListOf<String>()
         for (d in lakeDirs) {
             val chart = d.listFiles().firstOrNull { it.name?.endsWith("_chart.pmtiles") == true } ?: continue
-            val id = chart.name!!.removeSuffix("_chart.pmtiles")
+            // downloaded charts carry their build stamp ("ontario_20261119_0159_chart.pmtiles"): the region id is the part before it
+            val id = chartRegionId(chart.name!!)
             if (!CatalogTrust.validId(id)) continue                      // only plain lake names ("michigan")
             val dir = File(importStage, id).apply { mkdirs() }
             // Chart tiles, routing data and manifest; the .mbtiles copy is not needed on the phone
             val wanted = d.listFiles().filter { f ->
                 val n = f.name ?: ""
-                CatalogTrust.validName(n) && (n == "manifest.json" || n == "${id}_chart.pmtiles" || n == "${id}_hazards.gpkg")
+                CatalogTrust.validName(n) && (n == "manifest.json" || n == chart.name || n == "${id}_hazards.gpkg")
             }
             for (f in wanted) {
                 progress("Importing $id: ${f.name}")
@@ -186,3 +187,7 @@ class LakeStore(private val context: Context) {
     /** Import cancelled: drop the copied files. */
     fun discardImport() { importStage.deleteRecursively() }
 }
+
+/** Region id from a chart file name: "ontario_chart.pmtiles" and "ontario_20261119_0159_chart.pmtiles" are both "ontario". */
+fun chartRegionId(chartFile: String): String =
+    chartFile.removeSuffix("_chart.pmtiles").replace(Regex("""_\d{8}(_\d{4,6})?$"""), "")

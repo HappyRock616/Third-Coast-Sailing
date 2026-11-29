@@ -212,6 +212,7 @@ private fun App() {
     var showCelestial by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showWatch by remember { mutableStateOf(false) }
+    var showBackup by remember { mutableStateOf(false) }
     var showBaro by remember { mutableStateOf(false) }
     var showAnchor by remember { mutableStateOf(false) }
     var removeLake by remember { mutableStateOf<Lake?>(null) }
@@ -593,6 +594,18 @@ private fun App() {
         onBoats = { closeDrawer(); showBoats = true },
         onCelestial = { closeDrawer(); showCelestial = true },
         onAbout = { closeDrawer(); showAbout = true },
+        onBackup = { closeDrawer(); showBackup = true },
+        onSaveCharts = {
+            if (!UserFiles.savingCharts) {
+                UserFiles.savingCharts = true; UserFiles.chartsMsg = "Saving charts to Downloads…"
+                appScope.launch {
+                    val r = withContext(Dispatchers.IO) { runCatching { UserFiles.saveCharts(context) { m -> appScope.launch { UserFiles.chartsMsg = m } } } }
+                    UserFiles.savingCharts = false
+                    UserFiles.chartsMsg = r.fold({ (path, n) -> "Saved $n region(s) to $path. After reinstalling, use Import from a folder… on that folder." },
+                        { "Saving charts failed: ${it.message}" })
+                }
+            }
+        },
         onWatchPair = {
             if (WatchLink.hasPermission(context)) WatchLink.startPairing(context)
             else {
@@ -819,6 +832,7 @@ private fun App() {
     }
     if (showBoats) BoatScreen(boatStore) { showBoats = false; boatVersion++ }
     if (showAbout) AboutScreen(APP_VERSION) { showAbout = false }
+    if (showBackup) BackupScreen(APP_VERSION) { showBackup = false }
     // the watch screen closes on Pair, so the "Allow this watch?" banner on the chart can be seen
     // "Pair a watch" keeps the screen open: the search and the Allow prompt show on it
     if (showWatch) com.thirdcoastsailing.app.watch.WatchSetupScreen(onPair = { menuActions.onWatchPair() }) { showWatch = false }

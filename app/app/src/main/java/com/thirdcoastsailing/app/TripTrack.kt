@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * as they are added, so the track survives the app being closed or the phone restarting; after that, recording is
  * off until switched on again (the clock keeps the time up to the last point).
  *
- * Points come from the 1-second GPS while the app is on screen ([record]) and from [TrackService]'s 5-minute fixes
+ * File lines are "lat,lon,timeMs" (GPS time; lines written before 0.10.2 have no time). Points come from the 1-second GPS while the app is on screen ([record]) and from [TrackService]'s 5-minute fixes
  * while it isn't ([addBackground], drained into the track when the app comes back).
  */
 object TripTrack {
@@ -132,7 +132,8 @@ object TripTrack {
                 nm += step.nm
                 lastFixMs = f.time
                 val d = dir
-                io.execute { runCatching { d?.let { File(it, FILE).appendText("${p.lat},${p.lon}\n") } } }
+                val t = f.time                                        // GPS time, for the backup's GPX (0.10.2+)
+                io.execute { runCatching { d?.let { File(it, FILE).appendText("${p.lat},${p.lon},$t\n") } } }
                 saveMeta()
             }
         }

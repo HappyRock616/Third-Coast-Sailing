@@ -1,6 +1,6 @@
 # Privacy Policy: Third Coast Sailing
 
-**Effective date:** November 23, 2026
+**Effective date:** November 29, 2026
 
 Third Coast Sailing is a free, open-source Android app for sailing the Great Lakes and the US coast. This policy explains what the app does with your data. In short: **it collects nothing, sends nothing about you to the developer, and keeps your data on your phone.**
 
@@ -24,7 +24,7 @@ If you use the Third Coast Sailing watch app, the app sends the watch what its s
 
 ## Data stored on your phone
 
-Your tracks, anchor position, man-overboard mark, barograph log, routes, celestial workbook, boat settings and downloaded charts and forecasts are stored in the app's private storage on your phone. They are not uploaded anywhere, and they are excluded from Android's cloud backup and phone-to-phone transfer. Uninstalling the app deletes them.
+Your tracks, anchor position, man-overboard mark, barograph log, routes, celestial workbook, boat settings and downloaded charts and forecasts are stored in the app's private storage on your phone. They are not uploaded anywhere, and they are excluded from Android's cloud backup and phone-to-phone transfer. Uninstalling the app deletes them. If you choose to, you can save a backup file of your boats, track, route, barograph log, Celestial workbooks and settings (menu → Backup), or a copy of your charts, to your phone's Downloads folder; the app never does this by itself, the file stays on your phone unless you move it, and you can restore from it after reinstalling.
 
 ## Network connections
 

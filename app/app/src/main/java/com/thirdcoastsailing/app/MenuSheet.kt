@@ -63,13 +63,14 @@ class MenuActions(
     val onOffline: (Boolean) -> Unit, val onGauge: (Boolean) -> Unit, val onTrip: (Boolean) -> Unit,
     val onTripReset: () -> Unit, val onGpsPermission: () -> Unit, val onLocationSettings: () -> Unit,
     val onWatchPair: () -> Unit, val onWatchSetup: () -> Unit,
+    val onBackup: () -> Unit, val onSaveCharts: () -> Unit,
 )
 
 /** 42.77330° N  86.20340° W */
 fun latLonText(lat: Double, lon: Double) =
     "%.5f° %s  %.5f° %s".format(kotlin.math.abs(lat), if (lat >= 0) "N" else "S", kotlin.math.abs(lon), if (lon >= 0) "E" else "W")
 
-/** Side menu: logo header, MOB, GPS, track, weather, display, key, then anchor, boat, celestial, charts and about. */
+/** Side menu: logo header, MOB, GPS, track, weather, display, key, then anchor, boat, watch, celestial, charts, backup and about. */
 @Composable
 fun MenuSheet(
     night: Boolean, offline: Boolean, gaugeOn: Boolean, boatName: String, appVersion: String,
@@ -134,6 +135,7 @@ fun MenuSheet(
             com.thirdcoastsailing.app.watch.WatchMenuBox(onSetup = actions.onWatchSetup)
             MenuButton(MenuIcon.SEXTANT, "Celestial", onClick = actions.onCelestial)
             MenuButton(MenuIcon.CHARTS, "Charts", if (ChartManager.updates.isNotEmpty()) "update" else null, onClick = actions.onCharts)
+            MenuButton(MenuIcon.BACKUP, "Backup", onClick = actions.onBackup)
             MenuButton(MenuIcon.INFO, "About", "v$appVersion", onClick = actions.onAbout)
         }
     }
@@ -201,7 +203,14 @@ fun ChartsScreen(actions: MenuActions, onClose: () -> Unit) {
                 }
             }
             if (ChartManager.catalogMsg.isNotEmpty()) Text(ChartManager.catalogMsg, color = Mist, fontSize = 11.5.sp, modifier = Modifier.padding(top = 4.dp))
-            TextButton(onClick = actions.onImport) { Text("Import from a folder…", color = Mist, fontSize = 12.sp) }
+            Row {
+                TextButton(onClick = actions.onImport) { Text("Import from a folder…", color = Mist, fontSize = 12.sp) }
+                // copies the installed regions to Download/ThirdCoastSailing, to keep them through an uninstall
+                if (rows.any { it.installed }) TextButton(onClick = actions.onSaveCharts, enabled = !UserFiles.savingCharts) {
+                    Text(if (UserFiles.savingCharts) "Saving…" else "Save charts to Downloads", color = Mist, fontSize = 12.sp)
+                }
+            }
+            UserFiles.chartsMsg?.let { Text(it, color = Foam, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp)) }
         }
     }
 }
